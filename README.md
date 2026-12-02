@@ -3,7 +3,7 @@
 
 ENSMES es un ensamblador modular escrito en C que genera ejecutables en formato propio `.jma`. Nace como base del ecosistema JMA, abarcando desde lenguajes de alto nivel hasta Kernel y SO propios.
 
-## Características actuales (v2)
+## Características actuales
 - **Sintaxis legible en español**: `copiar`, `sumar`, `saltar_si_igual`, `desplazar_izquierda`, etc.
 - **Formato JMA v2 profesional**: Cabecera estructurada, secciones explícitas (.datos, .constantes, .codigo, .reservado) y alineación automática a páginas de 4096 bytes para soporte seguro de W^X.
 - **Cargador dinámico avanzado**: Usa `mmap` con ASLR (sin direcciones fijas), gestiona BSS y asigna Heap dinámico independiente (1MB por defecto) pasado al programa vía segmento de datos.
