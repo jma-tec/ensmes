@@ -1,0 +1,37 @@
+.datos
+    dividendo:
+        definir_vectflot256 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0
+    divisor:
+        definir_vectflot256 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0
+
+.reservado
+    resultado:
+        reservar_vectflot256 1
+
+.codigo
+inicio:
+    # Cargar dividendo en ymm0
+    cargar_direccion dividendo, r_puntero64
+    vcargar_vector [r_puntero64], ymm0_256
+    
+    # Cargar divisor en ymm1
+    cargar_direccion divisor, r_puntero64
+    vcargar_vector [r_puntero64], ymm1_256
+    
+    # ymm0 = ymm0 / ymm1  (8.0 / 2.0 = 4.0)
+    vdividir_vector ymm1_256, ymm0_256
+    
+    # Guardar resultado
+    cargar_direccion resultado, r_puntero64
+    vguardar_vector ymm0_256, [r_puntero64]
+    
+    # Imprimir 32 bytes crudos
+    cargar_direccion resultado, r_puntero64
+    copiar 32, r_datos64
+    copiar 1, r_destino64
+    copiar 1, r_acumulador64
+    interrumpir
+    
+    saltar fin
+fin:
+    terminar

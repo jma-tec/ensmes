@@ -57,8 +57,23 @@ int main(int argc, char *argv[]) {
         ensamblador_archivo(archivo_lectura, archivo_escritura);
         fclose(archivo_lectura);
         fclose(archivo_escritura);
+        
+        // ✅ Verificar firma JMA en la cabecera
+        FILE *verificar = fopen(nombre_salida, "rb");
+        if (verificar) {
+            char firma[4] = {0};
+            fread(firma, 1, 3, verificar);
+            fclose(verificar);
+            
+            if (strcmp(firma, "JMA") != 0) {
+                printf("Compilación fallida. Revisa los errores arriba.\n");
+                remove(nombre_salida);
+                return 1;
+            }
+        }
+        
         printf("Compilacion exitosa.\n");
-    } 
+    }
     else if (strcmp(argv[1], "ejecutar") == 0) {
         if (argc < 3) {
             printf("Error: Falta el archivo. Uso: ens ejecutar <archivo.jma>\n");

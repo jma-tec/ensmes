@@ -1474,3 +1474,174 @@ sumar_vector xmm2, xmm0 # xmm0[0] = A+B+C+D ← producto punto escalar
 ```
 
 ---
+
+### 54. vmultiplicar_vector (VMULPS)
+
+**Operando:** `vmultiplicar_vector <destino_ymm>, <origen_ymm>`
+
+**Descripción:** Multiplica elemento a elemento 8 floats de 
+precisión simple (32 bits) contenidos en dos registros YMM de 
+256 bits. El resultado se almacena en el registro destino. Es 
+la operación fundamental de kernels de producto punto, capas 
+densas y operaciones de atención en transformers.
+
+**Opcode base:** `C4 E1 7C 59 /r` (VEX.256.NP VMULPS)
+
+**Ejemplo:** `vmultiplicar_vector ymm0_256, ymm1_256` 
+-> `C4 E1 7C 59 C1`
+
+Resultado: si ymm0 = [2.0×8] y ymm1 = [3.0×8], tras ejecutar 
+ymm0 queda [6.0×8].
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C → pp=00 (sin prefijo 66h), L=1 (256 bits)
+- pp=00 selecciona la variante PS (packed single), NO PD.
+- Un error aquí (usar 0x7D) causa interpretación como doubles, 
+  generando resultados matemáticamente imposibles (bug histórico 
+  resuelto en este proyecto).
+
+**[Uso en IA]:** Base de todas las operaciones matriciales. 
+Una multiplicación de matrices 8×8 se reduce a 64 vmulps + 
+sumas acumuladas. Sin esta instrucción, el rendimiento en IA 
+sería 8x inferior.
+
+---
+
+### 55. vcargar_vector (VMOVUPS)
+
+**Operando:** `vcargar_vector [r_puntero64], ymm_destino`
+
+**Descripción:** Carga 8 floats de precisión simple (32 bits) desde una dirección de memoria hacia un registro YMM de 256 bits. Es la operación fundamental para traer datos desde el heap, la pila o buffers de entrada hacia los registros vectoriales para su procesamiento.
+
+**Opcode base:** `C4 E1 7C 10 /r` (VEX.256.NP VMOVUPS)
+
+**Ejemplo:** `vcargar_vector [r_puntero64], ymm0_256` -> `C4 E1 7C 10 06` (si r_puntero64 es rsi)
+
+Resultado: Los 32 bytes apuntados por `r_puntero64` se cargan en `ymm0_256`.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00 (sin prefijo 66h), L=1 (256 bits).
+- Al ser una instrucción de movimiento puro, no requiere el prefijo 66h.
+
+**[Uso en IA]:** Carga de tensores de entrada, pesos de redes neuronales y activaciones desde memoria principal hacia los registros SIMD.
+
+---
+
+### 56. vguardar_vector (VMOVUPS)
+
+**Operando:** `vguardar_vector ymm_origen, [r_puntero64]`
+
+**Descripción:** Guarda los 8 floats de precisión simple (32 bits) contenidos en un registro YMM de 256 bits hacia una dirección de memoria. Es la operación simétrica a `vcargar_vector` y es vital para persistir resultados o pasarlos a la siguiente capa de procesamiento.
+
+**Opcode base:** `C4 E1 7C 11 /r` (VEX.256.NP VMOVUPS)
+
+**Ejemplo:** `vguardar_vector ymm0_256, [r_puntero64]` -> `C4 E1 7C 11 06` (si r_puntero64 es rsi)
+
+Resultado: Los 32 bytes de `ymm0_256` se escriben en la memoria apuntada por `r_puntero64`.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00, L=1.
+- Requiere que la dirección de memoria esté alineada a 32 bytes para máximo rendimiento, aunque VMOVUPS permite desalineación (con penalización).
+
+**[Uso en IA]:** Guardado de resultados de capas, escrituras en buffers de salida y persistencia de tensores intermedios.
+
+---
+
+### 57. vsumar_vector (VADDPS)
+
+**Operando:** `vsumar_vector ymm_origen, ymm_destino`
+
+**Descripción:** Suma elemento a elemento 8 floats de precisión simple contenidos en dos registros YMM de 256 bits. El resultado se almacena en el registro destino.
+
+**Opcode base:** `C4 E1 7C 58 /r` (VEX.256.NP VADDPS)
+
+**Ejemplo:** `vsumar_vector ymm1_256, ymm0_256` -> `C4 E1 7C 58 C1`
+
+Resultado: si $ymm0 = [1.0 \times 8]$ y $ymm1 = [2.0 \times 8]$, tras ejecutar $ymm0$ queda $[3.0 \times 8]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00, L=1.
+- pp=00 selecciona la variante PS (packed single).
+
+**[Uso en IA]:** Adición de sesgos (bias) en capas densas, conexiones residuales (ResNet) y acumulación de gradientes.
+
+---
+
+### 58. vrestar_vector (VSUBPS)
+
+**Operando:** `vrestar_vector ymm_origen, ymm_destino`
+
+**Descripción:** Resta elemento a elemento 8 floats de precisión simple contenidos en dos registros YMM de 256 bits. El resultado se almacena en el registro destino.
+
+**Opcode base:** `C4 E1 7C 5C /r` (VEX.256.NP VSUBPS)
+
+**Ejemplo:** `vrestar_vector ymm1_256, ymm0_256` -> `C4 E1 7C 5C C1`
+
+Resultado: si $ymm0 = [5.0 \times 8]$ y $ymm1 = [2.0 \times 8]$, tras ejecutar $ymm0$ queda $[3.0 \times 8]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00, L=1.
+
+**[Uso en IA]:** Cálculo de errores (loss functions), gradientes, centrado de datos (restar la media) y operaciones de atención.
+
+---
+
+### 59. vdividir_vector (VDIVPS)
+
+**Operando:** `vdividir_vector ymm_origen, ymm_destino`
+
+**Descripción:** Divide elemento a elemento 8 floats de precisión simple contenidos en dos registros YMM de 256 bits. El resultado se almacena en el registro destino.
+
+**Opcode base:** `C4 E1 7C 5E /r` (VEX.256.NP VDIVPS)
+
+**Ejemplo:** `vdividir_vector ymm1_256, ymm0_256` -> `C4 E1 7C 5E C1`
+
+Resultado: si $ymm0 = [8.0 \times 8]$ y $ymm1 = [2.0 \times 8]$, tras ejecutar $ymm0$ queda $[4.0 \times 8]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00, L=1.
+- ⚠️ **Histórico:** Un error común es usar 0x7D (pp=01), lo que fuerza doble precisión (doble) y corrompe los resultados. Siempre 0x7C para floats de 32 bits.
+
+**[Uso en IA]:** Normalización de vectores, operación de división en Softmax y escalado de gradientes.
+
+---
+
+### 60. replicar_escalar (VBROADCASTSS)
+
+**Operando:** `replicar_escalar [r_puntero64], ymm_destino`
+
+**Descripción:** Lee un único float de 32 bits desde la memoria y lo replica (broadcast) en los 8 lanes de un registro YMM de 256 bits. Es fundamental para convertir un escalar en un vector constante sin necesidad de cargar 8 valores desde memoria.
+
+**Opcode base:** `C4 E1 7C 18 /r` (VEX.256.66.0F38.WIG VBROADCASTSS)
+
+**Ejemplo:** `replicar_escalar [r_puntero64], ymm0_256` -> `C4 E1 7C 18 06`
+
+Resultado: si en memoria hay $2.5$, tras ejecutar $ymm0$ queda $[2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00, L=1. (Nota: VBROADCASTSS usa el mapa de opcodes 0F38, pero mantiene pp=00 para simple precisión).
+
+**[Uso en IA]:** Cargar constantes (como el learning rate, épsilon para estabilidad numérica, o un bias escalar) y expandirlas para operar con vectores completos.
+
+---
+
+### 61. vfma_vector (VFMADD132PS)
+
+**Operando:** `vfma_vector ymm_origen1, ymm_origen2, ymm_destino`
+
+**Descripción:** Fused Multiply-Add (FMA). Multiplica los 8 floats de `ymm_origen1` por los 8 floats de `ymm_origen2`, suma el resultado a los 8 floats de `ymm_destino` y almacena el resultado final en `ymm_destino`. Todo esto en una sola instrucción y con un solo redondeo, lo que maximiza el rendimiento y la precisión.
+
+**Opcode base:** `C4 E2 7D 98 /r` (VEX.256.66.0F38.WIG VFMADD132PS)
+
+**Ejemplo:** `vfma_vector ymm1_256, ymm2_256, ymm0_256` -> `C4 E2 7D 98 C2`
+
+Resultado: $ymm0 = (ymm1 \times ymm2) + ymm0$. Si $ymm1=[2.0]$, $ymm2=[3.0]$, $ymm0=[1.0]$, el resultado es $ymm0=[7.0]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 2 = 0xE2 -> mmmmm=00010 (mapa 0F38).
+- Byte 3 = 0x7D -> pp=01 (66h), L=1. 
+- ⚠️ **Nota crucial:** A diferencia de las operaciones aritméticas básicas (suma, resta, mul, div) que usan `pp=00` (0x7C), las instrucciones FMA **SÍ requieren** `pp=01` (0x7D) según la especificación de Intel. Esto es intencional y correcto.
+
+**[Uso en IA]:** Es la instrucción más importante para Inteligencia Artificial. Es el núcleo de las multiplicaciones de matrices (matmul), capas densas (fully connected), convoluciones (CNN) y productos punto. Un CPU moderno puede ejecutar 2 FMA por ciclo por núcleo, duplicando el rendimiento teórico de IA.
+
+---

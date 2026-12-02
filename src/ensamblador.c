@@ -209,6 +209,8 @@ void ensamblador_archivo(FILE *archivo_lectura, FILE *archivo_escritura)
     int seccion_actual = 3; // Por defecto: codigo
     int en_seccion_datos ;
     int heap_ptr_inyectado = 0;
+    int num_linea = 0;
+    int num_errores = 0;
     char linea[1500] ;      // Buffer para leer cada línea
     char linea_original[1500];
     char *token ;           // Declarar puntero para instrucción sin operando
@@ -226,21 +228,146 @@ void ensamblador_archivo(FILE *archivo_lectura, FILE *archivo_escritura)
     }
 
     while(fgets(linea, 1500, archivo_lectura) != NULL) {
+        num_linea++;
         es_64 = 0; // <--- VITAL: Reiniciar la bandera en cada línea
         
         strcpy(linea_original, linea);   // guarda la línea INTACTA (con comas/espacios)
+
+        // Ignorar líneas de comentarios (#) y líneas vacías
+        char *primera_letra = linea;
+        while (*primera_letra == ' ' || *primera_letra == '\t') primera_letra++;
+        if (*primera_letra == '#' || *primera_letra == '\n' || *primera_letra == '\0') {
+            continue;
+        }
 
         // 1. Tokenización de la línea
         // Cortamos el texto en espacios, comas y saltos de linea
         token = strtok(linea, " ,\n#") ;
         token_numero = strtok(NULL, " ,\n") ;
         token_registros = strtok(NULL, " ,\n") ;
-        token_tercero = strtok(NULL, " ,\t") ;
+        token_tercero = strtok(NULL, " ,\t\n\r") ;
+
+        // AÑADE ESTO (evita el segfault):
+        if (token == NULL) continue;
+        if (token_numero == NULL) token_numero = "";
+        if (token_registros == NULL) token_registros = "";
         if (token_tercero == NULL) token_tercero = ""; // Seguridad por si acaso
         
         if (token == NULL) {
             continue; // Si la línea está vacía, saltamos a la siguiente
         }
+
+        // VALIDACIÓN: ¿Es una instrucción/directiva conocida?
+    int es_valido = 0;
+    
+    // Directivas de sección
+    if (strcmp(token, ".datos") == 0 || strcmp(token, ".constantes") == 0 || 
+        strcmp(token, ".reservado") == 0 || strcmp(token, ".codigo") == 0) es_valido = 1;
+    
+    // Directivas de datos
+    else if (strcmp(token, "definir_byte") == 0 || strcmp(token, "definir_palabra") == 0 ||
+             strcmp(token, "definir_doble") == 0 || strcmp(token, "definir_cuadruple") == 0 ||
+             strcmp(token, "definir_flotante") == 0 || strcmp(token, "definir_vectflot") == 0 ||
+             strcmp(token, "definir_vectflot256") == 0) es_valido = 1;
+    
+    // Directivas de reserva
+    else if (strcmp(token, "reservar_byte") == 0 || strcmp(token, "reservar_palabra") == 0 ||
+             strcmp(token, "reservar_doble") == 0 || strcmp(token, "reservar_cuadruple") == 0 ||
+             strcmp(token, "reservar_flotante") == 0 || strcmp(token, "reservar_vectflot") == 0 ||
+             strcmp(token, "reservar_vectflot256") == 0) es_valido = 1;
+    
+    // Instrucciones
+    else if (strcmp(token, "pausa") == 0 || strcmp(token, "volver") == 0 ||
+             strcmp(token, "empujar") == 0 || strcmp(token, "sacar") == 0 ||
+             strcmp(token, "terminar") == 0 || strcmp(token, "interrumpir") == 0 ||
+             strcmp(token, "saltar") == 0 || strcmp(token, "saltar_si_igual") == 0 ||
+             strcmp(token, "saltar_si_distinto") == 0 || strcmp(token, "saltar_si_mayor") == 0 ||
+             strcmp(token, "saltar_si_menor") == 0 || strcmp(token, "saltar_si_mayor_o_igual") == 0 ||
+             strcmp(token, "saltar_si_menor_o_igual") == 0 || strcmp(token, "llamar") == 0 ||
+             strcmp(token, "cargar_direccion") == 0 || strcmp(token, "cargar") == 0 ||
+             strcmp(token, "guardar") == 0 || strcmp(token, "guardar_puntero") == 0 ||
+             strcmp(token, "cargar_doble_puntero") == 0 || strcmp(token, "guardar_byte_puntero") == 0 ||
+             strcmp(token, "guardar_doble_puntero") == 0 || strcmp(token, "guardar_indirecto") == 0 ||
+             strcmp(token, "desplazar_derecha") == 0 || strcmp(token, "desplazar_izquierda") == 0 ||
+             strcmp(token, "y") == 0 || strcmp(token, "o") == 0 || strcmp(token, "sumar") == 0 ||
+             strcmp(token, "o_exclusivo") == 0 || strcmp(token, "copiar") == 0 ||
+             strcmp(token, "restar") == 0 || strcmp(token, "comparar") == 0 ||
+             strcmp(token, "multiplicar") == 0 || strcmp(token, "dividir") == 0 ||
+             strcmp(token, "copiar_vector") == 0 || strcmp(token, "cargar_vector") == 0 ||
+             strcmp(token, "mezclar_vector") == 0 || strcmp(token, "guardar_vector") == 0 ||
+             strcmp(token, "sumar_vector") == 0 || strcmp(token, "restar_vector") == 0 ||
+             strcmp(token, "multiplicar_vector") == 0 || strcmp(token, "dividir_vector") == 0 ||
+             strcmp(token, "y_vector") == 0 || strcmp(token, "o_vector") == 0 ||
+             strcmp(token, "o_exclusivo_vector") == 0 || strcmp(token, "mezclar_vect256") == 0 ||
+             strcmp(token, "vdividir_vector") == 0 ||
+             strcmp(token, "comparar_vectigu") == 0 || strcmp(token, "comparar_vectmen") == 0 ||
+             strcmp(token, "comparar_vectormenigu") == 0 || strcmp(token, "comparar_vectordist") == 0 ||
+             strcmp(token, "vrestar_vector") == 0 || strcmp(token, "vsumar_vector") == 0 ||
+             strcmp(token, "vcargar_vector") == 0 || strcmp(token, "vguardar_vector") == 0 ||
+             strcmp(token, "vmultiplicar_vector") == 0 || strcmp(token, "vfma_vector") == 0 ||
+             strcmp(token, "copiar_vector") == 0 || strcmp(token, "imprimir") == 0 ||
+             strcmp(token, "replicar_escalar") == 0) es_valido = 1;
+    // Registros
+    // === VALIDADOR DE REGISTROS ===
+if (es_valido && token != NULL) {
+    int error_registro = 0;  // ← Variable separada
+    
+    // Validar primer operando (token_numero) - Registro origen
+    if (token_numero != NULL && token_numero[0] != '\0') {
+        if (strncmp(token_numero, "r_", 2) == 0 || strncmp(token_numero, "xmm", 3) == 0 || strncmp(token_numero, "ymm", 3) == 0) {
+            if (obtener_id_registro(token_numero) == -1 && obtener_id_registro_vectorial(token_numero) == -1) {
+                fprintf(stderr, "ERROR [Línea %d]: Registro origen desconocido '%s'\n", num_linea, token_numero);
+                num_errores++;
+                error_registro = 1;  // ← No toques es_valido
+            }
+        }
+    }
+    
+    // Validar segundo operando (token_registros) - Registro destino
+    if (token_registros != NULL && token_registros[0] != '\0') {
+        if (strncmp(token_registros, "r_", 2) == 0 || strncmp(token_registros, "xmm", 3) == 0 || strncmp(token_registros, "ymm", 3) == 0) {
+            if (obtener_id_registro(token_registros) == -1 && obtener_id_registro_vectorial(token_registros) == -1) {
+                fprintf(stderr, "ERROR [Línea %d]: Registro destino desconocido '%s'\n", num_linea, token_registros);
+                num_errores++;
+                error_registro = 1;  // ← No toques es_valido
+            }
+        }
+    }
+    
+    // Validar tercer operando (token_tercero) - Solo para instrucciones especiales que usan 3 operandos
+    if (strcmp(token, "replicar_escalar") == 0 && token_tercero != NULL && token_tercero[0] != '\0') {
+        if (strncmp(token_tercero, "ymm", 3) != 0) {
+            fprintf(stderr, "ERROR [Línea %d]: 'replicar_escalar' solo soporta registros de 256 bits (ymm), no '%s'\n", num_linea, token_tercero);
+            num_errores++;
+            error_registro = 1;
+        } else if (obtener_id_registro_vectorial(token_tercero) == -1) {
+            fprintf(stderr, "ERROR [Línea %d]: Registro vectorial desconocido '%s'\n", num_linea, token_tercero);
+            num_errores++;
+            error_registro = 1;
+        }
+    }
+    else if (strcmp(token, "mezclar_vect256") == 0 && token_tercero != NULL && token_tercero[0] != '\0') {
+        // Verificar que sea un número válido (patrón de mezcla 0-255)
+        char *endptr;
+        long patron = strtol(token_tercero, &endptr, 10);
+            if (*endptr != '\0' || patron < 0 || patron > 255) {
+                fprintf(stderr, "ERROR [Línea %d]: 'mezclar_vect256' requiere un patrón numérico (0-255), no '%s' \n", num_linea, token_tercero);
+                num_errores++;
+                error_registro = 1;
+            }
+    }
+    else if (strcmp(token, "mezclar_vector") == 0 && token_tercero != NULL && token_tercero[0] != '\0') {
+        // Verificar que sea un número válido (patrón de mezcla 0-255)
+        char *endptr;
+        long patron = strtol(token_tercero, &endptr, 10);
+            if (*endptr != '\0' || patron < 0 || patron > 255) {
+                fprintf(stderr, "ERROR [Línea %d]: 'mezclar_vector_256' requiere un patrón numérico (0-255), no '%s'\n", num_linea, token_tercero);
+                num_errores++;
+                error_registro = 1;
+            }
+    }
+}
+// === FIN VALIDADOR ===
 
 if (token != NULL && token[strlen(token) - 1] == ':') {
     token[strlen(token) - 1] = '\0';
@@ -463,8 +590,8 @@ else if (strcmp(token, "reservar_vectflot") == 0) {
 }
 else if (strcmp(token, "reservar_vectflot256") == 0) {
     int cantidad = atoi(token_numero);
-    offset_virtual_reservado += cantidad * 4; // Nota: si son 8 floats, debería ser *32, ajusta según tu lógica
-    tamano_reservado += cantidad * 4;
+    offset_virtual_reservado += cantidad * 32; 
+    tamano_reservado += cantidad * 32;
     continue;
 }
         // 4. INSTRUCCIONES
@@ -512,6 +639,7 @@ else if (strcmp(token, "reservar_vectflot256") == 0) {
             fputc(0xBF, archivo_escritura) ; fputc(0x00, archivo_escritura) ; fputc(0x00, archivo_escritura) ; fputc(0x00, archivo_escritura) ; fputc(0x00, archivo_escritura) ;
             fputc(0x0F, archivo_escritura) ; fputc(0x05, archivo_escritura) ;
         }
+
         else if(strcmp(token, "interrumpir") == 0) {
             fputc(0x0F, archivo_escritura);
             fputc(0x05, archivo_escritura);
@@ -2169,7 +2297,22 @@ else if(strcmp(token, "cargar_direccion") == 0) {
 
         else if(strcmp(token, "copiar") == 0) {
             
-                        // --- ATAJO MATEMÁTICO PARA REGISTROS NUEVOS (CON MEZCLA DE TAMAÑOS) ---
+
+            // Verificar si token_numero es una etiqueta conocida
+            int es_etiqueta = 0;
+            for (int i = 0; i < num_etiquetas; i++) {
+                if (strcmp(tabla_etiquetas[i].nombre, token_numero) == 0) {
+                es_etiqueta = 1;
+                break;
+            }
+        }
+        if (es_etiqueta) {
+            fprintf(stderr, "ERROR [Línea %d]: 'copiar' no puede cargar direcciones de etiquetas. Usa 'cargar_direccion %s, %s'\n", num_linea, token_numero, token_registros);
+            num_errores++;
+            continue;
+        }
+
+            // --- ATAJO MATEMÁTICO PARA REGISTROS NUEVOS (CON MEZCLA DE TAMAÑOS) ---
             if (!isdigit(token_numero[0])) {
                 int id_origen = obtener_id_registro(token_numero);
                 int id_destino = obtener_id_registro(token_registros);
@@ -4197,30 +4340,156 @@ else if(strcmp(token, "dividir_vector") == 0) {
             fputc(0x04, archivo_escritura); // Inmediato: Distinto (NEQ)
         }
     }
-    // INSTRUCCIONES Y REGISTROS VECTORIALES (256 BITS)
-    else if(strcmp(token, "vsumar_vector") == 0) {
-    int id_origen = obtener_id_registro_vectorial(token_numero);
-    int id_destino = obtener_id_registro_vectorial(token_registros);
     
-    if (id_origen != -1 && id_destino != -1) {
-        // Byte 1: VEX de 3 bytes
-        fputc(0xC4, archivo_escritura);
+// INSTRUCCIONES Y REGISTROS VECTORIALES (256 BITS)
+else if(strcmp(token, "vrestar_vector") == 0) {
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_destino != -1) {
+        int id_origen = obtener_id_registro_vectorial(token_numero);
+        if (id_origen != -1) {
+            fputc(0xC4, archivo_escritura);
+            int byte2 = 0xE1;
+            if (id_destino >= 8) byte2 &= ~0x80;
+            if (id_origen >= 8) byte2 &= ~0x20; // ✅ CORREGIDO: bit ~B
+            fputc(byte2, archivo_escritura);
+            
+            int vvvv = (~id_destino) & 0xF;
+            int byte3 = (0x7C & 0x87) | (vvvv << 3); // ✅ CORREGIDO: 0x7D (pp=01)
+            fputc(byte3, archivo_escritura);
+            
+            fputc(0x5C, archivo_escritura); // Opcode VSUBPS
+            int modrm = 0xC0 | ((id_destino & 7) << 3) | (id_origen & 7);
+            fputc(modrm, archivo_escritura);
+            continue;
+        }
         
-        // Byte 2: R, X, B invertidos + mapa 0F (00001)
-        int byte2 = 0xE1; // 1110 0001
-        if (id_destino >= 8) byte2 &= ~0x80; // R invertido
-        if (id_origen >= 8) byte2 &= ~0x40;  // B invertido
-        fputc(byte2, archivo_escritura);
+        // Soporte para operando de memoria (mismo bloque que vsumar_vector, pero con 0x5C)
+        char nombre_memoria[50];
+        strcpy(nombre_memoria, token_numero);
+        int es_indirecto = 0;
+        if (nombre_memoria[0] == '[') {
+            memmove(nombre_memoria, nombre_memoria + 1, strlen(nombre_memoria));
+            nombre_memoria[strlen(nombre_memoria) - 1] = '\0';
+            es_indirecto = 1;
+        } else if (strncmp(nombre_memoria, "r_", 2) == 0) {
+            es_indirecto = 1;
+        }
         
-        // Byte 3: W=0, vvvv=1111, L=1 (256 bits), pp=01 (66h)
-        fputc(0x7D, archivo_escritura); // 0111 1101
+        if (es_indirecto) {
+            char base_reg[50] = "";
+            long offset = 0;
+            char *mas = strchr(nombre_memoria, '+');
+            char *menos = strchr(nombre_memoria, '-');
+            if (mas != NULL) { *mas = '\0'; strcpy(base_reg, nombre_memoria); offset = atoi(mas + 1); } 
+            else if (menos != NULL) { *menos = '\0'; strcpy(base_reg, nombre_memoria); offset = -atoi(menos + 1); } 
+            else { strcpy(base_reg, nombre_memoria); }
+            
+            int id_base = obtener_id_registro(base_reg);
+            if (id_base != -1) {
+                fputc(0xC4, archivo_escritura);
+                int byte2 = 0xE1;
+                if (id_destino >= 8) byte2 &= ~0x80;
+                if (id_base >= 8) byte2 &= ~0x20; // ✅ CORREGIDO: bit ~B
+                fputc(byte2, archivo_escritura);
+                
+                int vvvv = (~id_destino) & 0xF;
+                int byte3 = (0x7C & 0x87) | (vvvv << 3);
+                fputc(byte3, archivo_escritura);
+                
+                fputc(0x5C, archivo_escritura); // Opcode VSUBPS
+                
+                int mod = 0;
+                if (offset != 0) mod = 0x80;
+                else if ((id_base & 7) == 5) mod = 0x40;
+                int rm = id_base & 7;
+                int reg = id_destino & 7;
+                
+                if (rm == 4) {
+                    fputc(mod | (reg << 3) | 4, archivo_escritura);
+                    fputc(0x24, archivo_escritura);
+                } else {
+                    fputc(mod | (reg << 3) | rm, archivo_escritura);
+                }
+                if (mod == 0x80) fwrite(&offset, sizeof(int), 1, archivo_escritura);
+                else if (mod == 0x40) fputc(0x00, archivo_escritura);
+                continue;
+            }
+        }
+    }
+}
+else if(strcmp(token, "vsumar_vector") == 0) {
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_destino != -1) {
+        int id_origen = obtener_id_registro_vectorial(token_numero);
+        if (id_origen != -1) {
+            fputc(0xC4, archivo_escritura);
+            int byte2 = 0xE1;
+            if (id_destino >= 8) byte2 &= ~0x80;
+            if (id_origen >= 8) byte2 &= ~0x20; // ✅ CORREGIDO: bit ~B
+            fputc(byte2, archivo_escritura);
+            
+            int vvvv = (~id_destino) & 0xF;
+            int byte3 = (0x7C & 0x87) | (vvvv << 3); // ✅ CORREGIDO: 0x7D (pp=01)
+            fputc(byte3, archivo_escritura);
+            
+            fputc(0x58, archivo_escritura); // Opcode VADDPS
+            int modrm = 0xC0 | ((id_destino & 7) << 3) | (id_origen & 7);
+            fputc(modrm, archivo_escritura);
+            continue;
+        }
         
-        // Opcode: ADDPS (58)
-        fputc(0x58, archivo_escritura);
+        // Soporte para operando de memoria
+        char nombre_memoria[50];
+        strcpy(nombre_memoria, token_numero);
+        int es_indirecto = 0;
+        if (nombre_memoria[0] == '[') {
+            memmove(nombre_memoria, nombre_memoria + 1, strlen(nombre_memoria));
+            nombre_memoria[strlen(nombre_memoria) - 1] = '\0';
+            es_indirecto = 1;
+        } else if (strncmp(nombre_memoria, "r_", 2) == 0) {
+            es_indirecto = 1;
+        }
         
-        // ModR/M: registro-registro
-        int modrm = 0xC0 | ((id_destino & 7) << 3) | (id_origen & 7);
-        fputc(modrm, archivo_escritura);
+        if (es_indirecto) {
+            char base_reg[50] = "";
+            long offset = 0;
+            char *mas = strchr(nombre_memoria, '+');
+            char *menos = strchr(nombre_memoria, '-');
+            if (mas != NULL) { *mas = '\0'; strcpy(base_reg, nombre_memoria); offset = atoi(mas + 1); } 
+            else if (menos != NULL) { *menos = '\0'; strcpy(base_reg, nombre_memoria); offset = -atoi(menos + 1); } 
+            else { strcpy(base_reg, nombre_memoria); }
+            
+            int id_base = obtener_id_registro(base_reg);
+            if (id_base != -1) {
+                fputc(0xC4, archivo_escritura);
+                int byte2 = 0xE1;
+                if (id_destino >= 8) byte2 &= ~0x80;
+                if (id_base >= 8) byte2 &= ~0x20; // ✅ CORREGIDO: bit ~B
+                fputc(byte2, archivo_escritura);
+                
+                int vvvv = (~id_destino) & 0xF;
+                int byte3 = (0x7C & 0x87) | (vvvv << 3);
+                fputc(byte3, archivo_escritura);
+                
+                fputc(0x58, archivo_escritura); // Opcode VADDPS
+                
+                int mod = 0;
+                if (offset != 0) mod = 0x80;
+                else if ((id_base & 7) == 5) mod = 0x40;
+                int rm = id_base & 7;
+                int reg = id_destino & 7;
+                
+                if (rm == 4) {
+                    fputc(mod | (reg << 3) | 4, archivo_escritura);
+                    fputc(0x24, archivo_escritura);
+                } else {
+                    fputc(mod | (reg << 3) | rm, archivo_escritura);
+                }
+                if (mod == 0x80) fwrite(&offset, sizeof(int), 1, archivo_escritura);
+                else if (mod == 0x40) fputc(0x00, archivo_escritura);
+                continue;
+            }
+        }
     }
 }
 else if(strcmp(token, "vcargar_vector") == 0) {
@@ -4256,7 +4525,7 @@ else if(strcmp(token, "vcargar_vector") == 0) {
             // Byte 2: R invertido, X=0, B invertido, mapa 0F
             int byte2 = 0xE1;
             if (id_destino >= 8) byte2 &= ~0x80;
-            if (id_base >= 8) byte2 &= ~0x40;
+            if (id_base >= 8) byte2 &= ~0x20;
             fputc(byte2, archivo_escritura);
             
             // Byte 3: W=0, vvvv=1111, L=1 (256 bits), pp=00 (VMOVUPS)
@@ -4319,7 +4588,7 @@ else if(strcmp(token, "vguardar_vector") == 0) {
             
             int byte2 = 0xE1;
             if (id_origen >= 8) byte2 &= ~0x80;
-            if (id_base >= 8) byte2 &= ~0x40;
+            if (id_base >= 8) byte2 &= ~0x20;
             fputc(byte2, archivo_escritura);
             
             fputc(0x7C, archivo_escritura);
@@ -4349,75 +4618,260 @@ else if(strcmp(token, "vguardar_vector") == 0) {
         }
     }
 }
+else if (strcmp(token, "vmultiplicar_vector") == 0) {
+    int id_origen = obtener_id_registro_vectorial(token_numero);
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_origen != -1 && id_destino != -1) {
+        fputc(0xC4, archivo_escritura);
+        int byte2 = 0xE1;
+        if (id_destino >= 8) byte2 &= ~0x80; // ~R
+        if (id_origen >= 8) byte2 &= ~0x20;  // ✅ CORREGIDO: ~0x20 es el bit ~B (r/m). ~0x40 era ~X (SIB)
+        fputc(byte2, archivo_escritura);
+        
+        int vvvv = (~id_destino) & 0xF;
+        int byte3 = (0x7C & 0x87) | (vvvv << 3); // 0x7D = pp=01 (66h), L=1 (256 bits)
+        fputc(byte3, archivo_escritura);
+        
+        fputc(0x59, archivo_escritura); // Opcode VMULPS
+        int modrm = 0xC0 | ((id_destino & 0x7) << 3) | (id_origen & 0x7);
+        fputc(modrm, archivo_escritura);
+    }
+    continue;
+}
+else if (strcmp(token, "vdividir_vector") == 0) {
+    int id_origen = obtener_id_registro_vectorial(token_numero);
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_origen != -1 && id_destino != -1) {
+        fputc(0xC4, archivo_escritura);
+        int byte2 = 0xE1;
+        if (id_destino >= 8) byte2 &= ~0x80; // ~R
+        if (id_origen >= 8) byte2 &= ~0x20;  // ✅ CORREGIDO: bit ~B
+        fputc(byte2, archivo_escritura);
+        
+        int vvvv = (~id_destino) & 0xF;
+        int byte3 = (0x7C & 0x87) | (vvvv << 3); // 0x7D = pp=01 (66h), L=1 (256 bits)
+        fputc(byte3, archivo_escritura);
+        
+        fputc(0x5E, archivo_escritura); // Opcode VDIVPS
+        int modrm = 0xC0 | ((id_destino & 0x7) << 3) | (id_origen & 0x7);
+        fputc(modrm, archivo_escritura);
+    }
+    continue;
+}
+else if(strcmp(token, "mezclar_vect256") == 0) {
+    int id_origen = obtener_id_registro_vectorial(token_numero);
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    int patron = atoi(token_tercero);
+    
+    if (id_origen != -1 && id_destino != -1) {
+        fputc(0xC4, archivo_escritura);
+        
+        int byte2 = 0xE1;
+        if (id_destino >= 8) byte2 &= ~0x80;
+        if (id_origen >= 8) byte2 &= ~0x40;
+        fputc(byte2, archivo_escritura);
+        
+        // ✅ FIX: vvvv = destino invertido (no origen)
+        int vvvv = (~id_origen) & 0xF;
+        int byte3 = (0x7C & 0x87) | (vvvv << 3);
+        fputc(byte3, archivo_escritura);
+        
+        fputc(0xC6, archivo_escritura);
+        
+        int modrm = 0xC0 | ((id_destino & 0x7) << 3) | (id_origen & 0x7);
+        fputc(modrm, archivo_escritura);
+        
+        fputc(patron & 0xFF, archivo_escritura);
+    }
+    continue;
+}
+else if (strcmp(token, "vfma_vector") == 0) {
+    // Limpiar posibles saltos de línea residuales en el tercer token
+    if (token_tercero != NULL) {
+        token_tercero[strcspn(token_tercero, "\r\n")] = 0;
+    }
+
+    int id_a = obtener_id_registro_vectorial(token_numero);
+    int id_b = obtener_id_registro_vectorial(token_registros);
+    int id_c = obtener_id_registro_vectorial(token_tercero);
+    
+    if (id_a != -1 && id_b != -1 && id_c != -1) {
+        // Byte 1: VEX de 3 bytes
+        fputc(0xC4, archivo_escritura);
+        
+        // Byte 2: ~R, ~X, ~B, m=00010 (mapa 0F 38)
+        int byte2 = 0xE2; 
+        if (id_c >= 8) byte2 &= ~0x80;      
+        if (id_a >= 8) byte2 &= ~0x20;      
+        fputc(byte2, archivo_escritura);
+        
+        // Byte 3: W=0, vvvv=~id_b, L=1 (256 bits), pp=01 (66h)
+        int byte3 = 0x05 | ((~id_b & 0xF) << 3);
+        fputc(byte3, archivo_escritura);
+        
+        // Opcode: 98 (vfmadd213ps)
+        fputc(0xB8, archivo_escritura);
+        
+        // ModR/M: mod=11, reg=id_c (destino), rm=id_a (fuente2)
+        int modrm = 0xC0 | ((id_c & 7) << 3) | (id_a & 7);
+        fputc(modrm, archivo_escritura);
+    }
+    continue;
+}
+else if (strcmp(token, "replicar_escalar") == 0) {
+    // vbroadcastss ymm_dest, [mem] → C4 E2 7D 18 /r
+    // Sintaxis: replicar_escalar [r_puntero], ymm_destino
+    // token_numero = "[r_puntero64]", token_registros = "ymm1_256"
+
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+
+    // Parsing de memoria IGUAL que vcargar_vector
+    char nombre_memoria[50];
+    strcpy(nombre_memoria, token_numero);
+    if (nombre_memoria[0] == '[') {
+        memmove(nombre_memoria, nombre_memoria + 1, strlen(nombre_memoria));
+        nombre_memoria[strlen(nombre_memoria) - 1] = '\0';
+    }
+
+    char base_reg[50] = "";
+    long offset = 0;
+    char *mas = strchr(nombre_memoria, '+');
+    char *menos = strchr(nombre_memoria, '-');
+    if (mas != NULL) {
+        *mas = '\0'; strcpy(base_reg, nombre_memoria); offset = atoi(mas + 1);
+    } else if (menos != NULL) {
+        *menos = '\0'; strcpy(base_reg, nombre_memoria); offset = -atoi(menos + 1);
+    } else {
+        strcpy(base_reg, nombre_memoria);
+    }
+
+    // MISMA función que usa vcargar_vector (no tabla inventada)
+    int id_base = obtener_id_registro(base_reg);
+
+    // DEBUG: aquí sí están declaradas las variables
+    
+
+    if (id_destino != -1 && id_base != -1) {
+        fputc(0xC4, archivo_escritura);
+
+        // Byte 2: mapa 0F38 (vbroadcastss)
+        int byte2 = 0xE2;
+        if (id_destino >= 8) byte2 &= ~0x80;
+        if (id_base >= 8) byte2 &= ~0x40;
+        fputc(byte2, archivo_escritura);
+
+        // Byte 3: W=0, vvvv=1111, L=1, pp=01 (66h)
+        fputc(0x7D, archivo_escritura);
+
+        // Opcode: 18 (VBROADCASTSS)
+        fputc(0x18, archivo_escritura);
+
+        // ModR/M con los mismos casos especiales de vcargar_vector
+        int mod = 0;
+        if (offset != 0) mod = 0x80;
+        else if ((id_base & 7) == 5) mod = 0x40;
+
+        int rm = id_base & 7;
+        int reg = id_destino & 7;
+
+        if (rm == 4) {
+            fputc(mod | (reg << 3) | 4, archivo_escritura);
+            fputc(0x24, archivo_escritura);
+        } else {
+            fputc(mod | (reg << 3) | rm, archivo_escritura);
+        }
+
+        if (mod == 0x80) fwrite(&offset, sizeof(int), 1, archivo_escritura);
+        else if (mod == 0x40) fputc(0x00, archivo_escritura);
+    }
+    continue;
+}
+    if (!es_valido && token != NULL) {
+    fprintf(stderr, "ERROR [Línea %d]: Instrucción o directiva desconocida '%s'\n", num_linea, token);
+    num_errores++;
+}
 } // <--- CIERRA EL WHILE
 
+
+    if (num_errores > 0) {
+    fprintf(stderr, "\nCompilación fallida: %d error(es) encontrado(s).\n", num_errores);
+    return;
+}
     // Calcular los tamaños reales
-    long posicion_final = ftell(archivo_escritura);
-    
-    // Si el usuario no puso .codigo explícito, asumimos que empieza tras la cabecera
-    if (offset_codigo == -1) offset_codigo = TAMANO_CABECERA; 
-    
-    long tamano_codigo = 0;
-    long tamano_datos = 0;
-    long tamano_constantes = 0;
+long posicion_final = ftell(archivo_escritura);
 
-    // ORDEN REAL EN TU ARCHIVO: .datos -> .constantes -> .codigo
-    
-    // 1. Tamaño de .datos (desde su inicio hasta el inicio de .constantes o .codigo)
-    if (offset_datos != -1) {
-        if (offset_constantes != -1) {
-            tamano_datos = offset_constantes - offset_datos;
-        } else if (offset_codigo != -1) {
-            tamano_datos = offset_codigo - offset_datos;
-        } else {
-            tamano_datos = posicion_final - offset_datos;
-        }
-    }
+if (offset_codigo == -1) offset_codigo = TAMANO_CABECERA; 
 
-    // 2. Tamaño de .constantes (desde su inicio hasta el inicio de .codigo)
+long tamano_codigo = 0;
+long tamano_datos = 0;
+long tamano_constantes = 0;
+
+// ORDEN REAL EN TU ARCHIVO: .datos -> .constantes -> .codigo
+if (offset_datos != -1) {
     if (offset_constantes != -1) {
-        if (offset_codigo != -1) {
-            tamano_constantes = offset_codigo - offset_constantes;
-        } else {
-            tamano_constantes = posicion_final - offset_constantes;
-        }
+        tamano_datos = offset_constantes - offset_datos;
+    } else if (offset_codigo != -1) {
+        tamano_datos = offset_codigo - offset_datos;
+    } else {
+        tamano_datos = posicion_final - offset_datos;
     }
+}
 
-    // 3. Tamaño de .codigo (desde su inicio hasta el final del archivo)
+if (offset_constantes != -1) {
     if (offset_codigo != -1) {
-        tamano_codigo = posicion_final - offset_codigo;
+        tamano_constantes = offset_codigo - offset_constantes;
+    } else {
+        tamano_constantes = posicion_final - offset_constantes;
     }
+}
 
-    // Guardar la tabla de relocalizaciones al final del archivo
-    long offset_reloc = ftell(archivo_escritura);
-    long tamano_reloc = num_relocaciones * sizeof(Relocacion);
-    if (num_relocaciones > 0) {
-        fwrite(tabla_reloc, sizeof(Relocacion), num_relocaciones, archivo_escritura);
-    }
+if (offset_codigo != -1) {
+    tamano_codigo = posicion_final - offset_codigo;
+}
 
-    // 2. Volver al principio y escribir la cabecera JMA v2
-    fseek(archivo_escritura, 0, SEEK_SET);
+// ✅ FIX: Forzar tamano_reservado a ser múltiplo de página y mínimo 4096
+// Si hay algo reservado, asegurar que tenga al menos una página
+if (tamano_reservado > 0) {
+    tamano_reservado = ((tamano_reservado + 4095) & ~4095); // Alinear a página
+} else {
+    tamano_reservado = 0;
+}
 
-    CabeceraJMA cabecera_final;
-    memset(&cabecera_final, 0, sizeof(CabeceraJMA));
+// Guardar tabla de relocalizaciones
+long offset_reloc = ftell(archivo_escritura);
+long tamano_reloc = num_relocaciones * sizeof(Relocacion);
+if (num_relocaciones > 0) {
+    fwrite(tabla_reloc, sizeof(Relocacion), num_relocaciones, archivo_escritura);
+}
 
-    memcpy(cabecera_final.firma, "JMA", 3);
-    cabecera_final.version = 3;                        // <-- AQUÍ ROMPEMOS COMPATIBILIDAD
-    cabecera_final.entry_point = 0x400000;
-    cabecera_final.offset_codigo = offset_codigo;
-    cabecera_final.tamano_codigo = tamano_codigo;
-    cabecera_final.offset_datos = offset_datos;
-    cabecera_final.tamano_datos = tamano_datos;
-    cabecera_final.offset_constantes = offset_constantes;
-    cabecera_final.tamano_constantes = tamano_constantes;
-    cabecera_final.tamano_reservado = tamano_reservado;
-    cabecera_final.tamano_heap_inicial = 1048576;      // 1MB de heap dinámico
-    cabecera_final.offset_relocalizaciones = offset_reloc;
-    cabecera_final.tamano_relocalizaciones = tamano_reloc;
-    fwrite(&cabecera_final, sizeof(CabeceraJMA), 1, archivo_escritura);
+// Escribir cabecera JMA v3
+fseek(archivo_escritura, 0, SEEK_SET);
 
-    printf("Ensamblado exitoso. Formato JMA v2 generado.\n");
-    printf("  -> Heap inicial: %ld bytes\n", cabecera_final.tamano_heap_inicial);
+CabeceraJMA cabecera_final;
+memset(&cabecera_final, 0, sizeof(CabeceraJMA));
+
+memcpy(cabecera_final.firma, "JMA", 3);
+cabecera_final.version = 3;
+cabecera_final.entry_point = 0x400000;
+cabecera_final.offset_codigo = offset_codigo;
+cabecera_final.tamano_codigo = tamano_codigo;
+cabecera_final.offset_datos = offset_datos;
+cabecera_final.tamano_datos = tamano_datos;
+cabecera_final.offset_constantes = offset_constantes;
+cabecera_final.tamano_constantes = tamano_constantes;
+cabecera_final.tamano_reservado = tamano_reservado; // ✅ Ahora alineado a página
+cabecera_final.tamano_heap_inicial = 1048576;
+cabecera_final.offset_relocalizaciones = offset_reloc;
+cabecera_final.tamano_relocalizaciones = tamano_reloc;
+
+fwrite(&cabecera_final, sizeof(CabeceraJMA), 1, archivo_escritura);
+
+if (num_errores > 0) {
+    fprintf(stderr, "\nCompilación fallida: %d error(es) encontrado(s).\n", num_errores);
+    return;
+}
+
+
 } // <--- CIERRA LA FUNCIÓN
 
 
@@ -4531,14 +4985,6 @@ void cargar_y_ejecutar(const char *nombre_archivo) {
     // 5. W^X: bloquear codigo a RX ahora que ya parcheamos
     if (codigo_inicio != NULL)
         mprotect(codigo_inicio, ALN(cabecera.tamano_codigo), PROT_READ | PROT_EXEC);
-
-    printf("Ejecutando %s (JMA v%d)...\n", nombre_archivo, cabecera.version);
-    printf("  -> Arena:     %p (%ld bytes)\n", arena, arena_size);
-    printf("  -> Codigo:    %p (%ld bytes) [RX]\n", codigo_inicio, cabecera.tamano_codigo);
-    printf("  -> Datos:     %p (%ld bytes) [RW]\n", datos_inicio, cabecera.tamano_datos);
-    printf("  -> Constantes:%p (%ld bytes) [R]\n", constantes_inicio, cabecera.tamano_constantes);
-    printf("  -> Reservado: %p (%ld bytes) [RW]\n", reservado_inicio, cabecera.tamano_reservado);
-    printf("  -> Heap:      %p (%ld bytes) [RW]\n", heap_inicio, cabecera.tamano_heap_inicial);
 
     void *punto_entrada = (char*)codigo_inicio + (cabecera.entry_point - 0x400000);
 
