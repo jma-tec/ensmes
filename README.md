@@ -14,6 +14,8 @@ ENSMES es un ensamblador modular escrito en C que genera ejecutables en formato 
 - **Flexibilidad total**: Orden libre de secciones y resolución de etiquetas en dos pasadas.
 - **Registros vectoriales de 128 bits**: `xmm0_128-xmm15_128`
 - **Instrucciones vectoriales para 128 bits**
+- **Registros vectoriales de 256 bits**: `ymm0_256-ymm15_256`
+- **Instrucciones vectoriales para 256 bits**
 ### Ejemplo de código (Heap Dinámico y Memoria Indirecta)
 
 ```ensmes
