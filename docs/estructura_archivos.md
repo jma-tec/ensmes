@@ -19,7 +19,7 @@ Este documento detalla la función de cada archivo y carpeta en el ecosistema EN
 *   **`DOCUMENTACION.md`**: El documento principal que explica el propósito, la visión y la arquitectura general del proyecto.
 *   **`estructura_archivos.md`**: Este documento.
 *   **`comandos_ens.md`**: Manual de uso de la interfaz de línea de comandos (la herramienta `ens`).
-*   **`instrucciones.md`**: Referencia técnica completa del lenguaje (registros y opcodes).
+*   **`instrucciones.md`**: Referencia técnica completa del lenguaje (registros, instrucciones y opcodes).
 
 ## 4. Personalización del Editor (Carpeta `ensmes-icons/`)
 

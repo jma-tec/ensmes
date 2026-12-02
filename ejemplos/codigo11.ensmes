@@ -1,0 +1,27 @@
+.datos
+    valores_float:
+        definir_vectflot256 3.7, -2.9, 0.0, 5.1, -1.5, 8.0, 2.3, -0.7
+
+.reservado
+    valores_int:
+        reservar_vectflot256 1
+
+.codigo
+inicio:
+    cargar_direccion valores_float, r_puntero64
+    vcargar_vector [r_puntero64], ymm0_256
+    
+    convert_flotent ymm0_256, ymm1_256
+    
+    cargar_direccion valores_int, r_puntero64
+    vguardar_vector ymm1_256, [r_puntero64]
+    
+    cargar_direccion valores_int, r_puntero64
+    copiar 32, r_datos64
+    copiar 1, r_destino64
+    copiar 1, r_acumulador64
+    interrumpir
+    
+    saltar fin
+fin:
+    terminar

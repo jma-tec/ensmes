@@ -1,0 +1,27 @@
+.datos
+    activaciones:
+        definir_vectflot256 -3.0, 2.0, -1.0, 5.0, -0.5, 4.0, -8.0, 1.0
+    ceros:
+        definir_vectflot256 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+
+.reservado
+    resultado:
+        reservar_vectflot256 1
+
+.codigo
+inicio:
+    cargar_direccion activaciones, r_puntero64
+    vcargar_vector [r_puntero64], ymm0_256
+    cargar_direccion ceros, r_puntero64
+    vcargar_vector [r_puntero64], ymm1_256
+    vmax_vector ymm0_256, ymm1_256
+    cargar_direccion resultado, r_puntero64
+    vguardar_vector ymm1_256, [r_puntero64]   # ✅ guardas el DESTINO
+    cargar_direccion resultado, r_puntero64
+    copiar 32, r_datos64
+    copiar 1, r_destino64
+    copiar 1, r_acumulador64
+    interrumpir
+    saltar fin
+fin:
+    terminar

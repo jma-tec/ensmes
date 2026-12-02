@@ -299,13 +299,15 @@ void ensamblador_archivo(FILE *archivo_lectura, FILE *archivo_escritura)
              strcmp(token, "multiplicar_vector") == 0 || strcmp(token, "dividir_vector") == 0 ||
              strcmp(token, "y_vector") == 0 || strcmp(token, "o_vector") == 0 ||
              strcmp(token, "o_exclusivo_vector") == 0 || strcmp(token, "mezclar_vect256") == 0 ||
-             strcmp(token, "vdividir_vector") == 0 ||
+             strcmp(token, "vdividir_vector") == 0 || strcmp(token, "vsqrt_vector") == 0 ||
              strcmp(token, "comparar_vectigu") == 0 || strcmp(token, "comparar_vectmen") == 0 ||
              strcmp(token, "comparar_vectormenigu") == 0 || strcmp(token, "comparar_vectordist") == 0 ||
              strcmp(token, "vrestar_vector") == 0 || strcmp(token, "vsumar_vector") == 0 ||
              strcmp(token, "vcargar_vector") == 0 || strcmp(token, "vguardar_vector") == 0 ||
              strcmp(token, "vmultiplicar_vector") == 0 || strcmp(token, "vfma_vector") == 0 ||
              strcmp(token, "copiar_vector") == 0 || strcmp(token, "imprimir") == 0 ||
+             strcmp(token, "convert_flotent") == 0 || strcmp(token, "vmax_vector") == 0 ||
+             strcmp(token, "vmin_vector") == 0 ||
              strcmp(token, "replicar_escalar") == 0) es_valido = 1;
     // Registros
     // === VALIDADOR DE REGISTROS ===
@@ -4492,6 +4494,83 @@ else if(strcmp(token, "vsumar_vector") == 0) {
         }
     }
 }
+else if(strcmp(token, "vsqrt_vector") == 0) {
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_destino != -1) {
+        int id_origen = obtener_id_registro_vectorial(token_numero);
+        if (id_origen != -1) {
+            fputc(0xC4, archivo_escritura);
+            int byte2 = 0xE1;
+            if (id_destino >= 8) byte2 &= ~0x80;
+            if (id_origen >= 8) byte2 &= ~0x20;
+            fputc(byte2, archivo_escritura);
+            
+            // VSQRTPS: vvvv = ~origen (fuente), reg = destino
+            int vvvv = (~id_origen) & 0xF;
+            int byte3 = (0x7C & 0x87) | (vvvv << 3);
+            fputc(byte3, archivo_escritura);
+            
+            fputc(0x51, archivo_escritura); // Opcode VSQRTPS
+            int modrm = 0xC0 | ((id_destino & 7) << 3) | (id_origen & 7);
+            fputc(modrm, archivo_escritura);
+            continue;
+        }
+        
+        // Soporte para operando de memoria: vsqrt_vector ymm_destino, [r_base]
+        char nombre_memoria[50];
+        strcpy(nombre_memoria, token_numero);
+        int es_indirecto = 0;
+        if (nombre_memoria[0] == '[') {
+            memmove(nombre_memoria, nombre_memoria + 1, strlen(nombre_memoria));
+            nombre_memoria[strlen(nombre_memoria) - 1] = '\0';
+            es_indirecto = 1;
+        } else if (strncmp(nombre_memoria, "r_", 2) == 0) {
+            es_indirecto = 1;
+        }
+        
+        if (es_indirecto) {
+            char base_reg[50] = "";
+            long offset = 0;
+            char *mas = strchr(nombre_memoria, '+');
+            char *menos = strchr(nombre_memoria, '-');
+            if (mas != NULL) { *mas = '\0'; strcpy(base_reg, nombre_memoria); offset = atoi(mas + 1); } 
+            else if (menos != NULL) { *menos = '\0'; strcpy(base_reg, nombre_memoria); offset = -atoi(menos + 1); } 
+            else { strcpy(base_reg, nombre_memoria); }
+            
+            int id_base = obtener_id_registro(base_reg);
+            if (id_base != -1) {
+                fputc(0xC4, archivo_escritura);
+                int byte2 = 0xE1;
+                if (id_destino >= 8) byte2 &= ~0x80;
+                if (id_base >= 8) byte2 &= ~0x20;
+                fputc(byte2, archivo_escritura);
+                
+                // VSQRTPS memoria: vvvv = ~destino (no usado, pero se pone a 1111)
+                int vvvv = 0xF;
+                int byte3 = (0x7C & 0x87) | (vvvv << 3);
+                fputc(byte3, archivo_escritura);
+                
+                fputc(0x51, archivo_escritura); // Opcode VSQRTPS
+                
+                int mod = 0;
+                if (offset != 0) mod = 0x80;
+                else if ((id_base & 7) == 5) mod = 0x40;
+                int rm = id_base & 7;
+                int reg = id_destino & 7;
+                
+                if (rm == 4) {
+                    fputc(mod | (reg << 3) | 4, archivo_escritura);
+                    fputc(0x24, archivo_escritura);
+                } else {
+                    fputc(mod | (reg << 3) | rm, archivo_escritura);
+                }
+                if (mod == 0x80) fwrite(&offset, sizeof(int), 1, archivo_escritura);
+                else if (mod == 0x40) fputc(0x00, archivo_escritura);
+                continue;
+            }
+        }
+    }
+}
 else if(strcmp(token, "vcargar_vector") == 0) {
     int id_destino = obtener_id_registro_vectorial(token_registros);
     
@@ -4618,6 +4697,217 @@ else if(strcmp(token, "vguardar_vector") == 0) {
         }
     }
 }
+else if(strcmp(token, "convert_flotent") == 0) {
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_destino != -1) {
+        int id_origen = obtener_id_registro_vectorial(token_numero);
+        if (id_origen != -1) {
+            fputc(0xC4, archivo_escritura);
+            int byte2 = 0xE1;
+            if (id_destino >= 8) byte2 &= ~0x80;
+            if (id_origen >= 8) byte2 &= ~0x20;
+            fputc(byte2, archivo_escritura);
+            
+            // CVTTPS2DQ: vvvv = ~origen (fuente), reg = destino
+            int vvvv = (~id_origen) & 0xF;
+            // ⚠️ CVTTPS2DQ requiere pp=01 (0x7D), NO 0x7C
+            int byte3 = (0x7E & 0x87) | (vvvv << 3);
+            fputc(byte3, archivo_escritura);
+            
+            fputc(0x5B, archivo_escritura); // Opcode CVTTPS2DQ
+            int modrm = 0xC0 | ((id_destino & 7) << 3) | (id_origen & 7);
+            fputc(modrm, archivo_escritura);
+            continue;
+        }
+        
+        // Soporte para operando de memoria (excepción temporal)
+        char nombre_memoria[50];
+        strcpy(nombre_memoria, token_numero);
+        int es_indirecto = 0;
+        if (nombre_memoria[0] == '[') {
+            memmove(nombre_memoria, nombre_memoria + 1, strlen(nombre_memoria));
+            nombre_memoria[strlen(nombre_memoria) - 1] = '\0';
+            es_indirecto = 1;
+        } else if (strncmp(nombre_memoria, "r_", 2) == 0) {
+            es_indirecto = 1;
+        }
+        
+        if (es_indirecto) {
+            char base_reg[50] = "";
+            long offset = 0;
+            char *mas = strchr(nombre_memoria, '+');
+            char *menos = strchr(nombre_memoria, '-');
+            if (mas != NULL) { *mas = '\0'; strcpy(base_reg, nombre_memoria); offset = atoi(mas + 1); } 
+            else if (menos != NULL) { *menos = '\0'; strcpy(base_reg, nombre_memoria); offset = -atoi(menos + 1); } 
+            else { strcpy(base_reg, nombre_memoria); }
+            
+            int id_base = obtener_id_registro(base_reg);
+            if (id_base != -1) {
+                fputc(0xC4, archivo_escritura);
+                int byte2 = 0xE1;
+                if (id_destino >= 8) byte2 &= ~0x80;
+                if (id_base >= 8) byte2 &= ~0x20;
+                fputc(byte2, archivo_escritura);
+                
+                // CVTTPS2DQ memoria: vvvv = ~destino (no usado, pero se pone a 1111)
+                int vvvv = 0xF;
+                // ⚠️ CVTTPS2DQ requiere pp=01 (0x7D)
+                int byte3 = (0x7E & 0x87) | (vvvv << 3);
+                fputc(byte3, archivo_escritura);
+                
+                fputc(0x5B, archivo_escritura); // Opcode CVTTPS2DQ
+                
+                int mod = 0;
+                if (offset != 0) mod = 0x80;
+                else if ((id_base & 7) == 5) mod = 0x40;
+                int rm = id_base & 7;
+                int reg = id_destino & 7;
+                
+                if (rm == 4) {
+                    fputc(mod | (reg << 3) | 4, archivo_escritura);
+                    fputc(0x24, archivo_escritura);
+                } else {
+                    fputc(mod | (reg << 3) | rm, archivo_escritura);
+                }
+                if (mod == 0x80) fwrite(&offset, sizeof(int), 1, archivo_escritura);
+                else if (mod == 0x40) fputc(0x00, archivo_escritura);
+                continue;
+            }
+        }
+    }
+}
+else if(strcmp(token, "vmin_vector") == 0) {
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_destino != -1) {
+        int id_origen = obtener_id_registro_vectorial(token_numero);
+        if (id_origen != -1) {
+            fputc(0xC4, archivo_escritura);
+            int byte2 = 0xE1;
+            if (id_destino >= 8) byte2 &= ~0x80;
+            if (id_origen >= 8) byte2 &= ~0x20;
+            fputc(byte2, archivo_escritura);
+            int vvvv = (~id_destino) & 0xF;
+            int byte3 = (0x7C & 0x87) | (vvvv << 3);
+            fputc(byte3, archivo_escritura);
+            fputc(0x5D, archivo_escritura); // Opcode VMINPS
+            int modrm = 0xC0 | ((id_destino & 7) << 3) | (id_origen & 7);
+            fputc(modrm, archivo_escritura);
+            continue;
+        }
+        // Soporte para operando de memoria
+        char nombre_memoria[50];
+        strcpy(nombre_memoria, token_numero);
+        int es_indirecto = 0;
+        if (nombre_memoria[0] == '[') {
+            memmove(nombre_memoria, nombre_memoria + 1, strlen(nombre_memoria));
+            nombre_memoria[strlen(nombre_memoria) - 1] = '\0';
+            es_indirecto = 1;
+        } else if (strncmp(nombre_memoria, "r_", 2) == 0) {
+            es_indirecto = 1;
+        }
+        if (es_indirecto) {
+            char base_reg[50] = "";
+            long offset = 0;
+            char *mas = strchr(nombre_memoria, '+');
+            char *menos = strchr(nombre_memoria, '-');
+            if (mas != NULL) { *mas = '\0'; strcpy(base_reg, nombre_memoria); offset = atoi(mas + 1); }
+            else if (menos != NULL) { *menos = '\0'; strcpy(base_reg, nombre_memoria); offset = -atoi(menos + 1); }
+            else { strcpy(base_reg, nombre_memoria); }
+            int id_base = obtener_id_registro(base_reg);
+            if (id_base != -1) {
+                fputc(0xC4, archivo_escritura);
+                int byte2 = 0xE1;
+                if (id_destino >= 8) byte2 &= ~0x80;
+                if (id_base >= 8) byte2 &= ~0x20;
+                fputc(byte2, archivo_escritura);
+                int vvvv = (~id_destino) & 0xF;
+                int byte3 = (0x7C & 0x87) | (vvvv << 3);
+                fputc(byte3, archivo_escritura);
+                fputc(0x5D, archivo_escritura); // Opcode VMINPS
+                int mod = 0;
+                if (offset != 0) mod = 0x80;
+                else if ((id_base & 7) == 5) mod = 0x40;
+                int rm = id_base & 7;
+                int reg = id_destino & 7;
+                if (rm == 4) {
+                    fputc(mod | (reg << 3) | 4, archivo_escritura);
+                    fputc(0x24, archivo_escritura);
+                } else {
+                    fputc(mod | (reg << 3) | rm, archivo_escritura);
+                }
+                if (mod == 0x80) fwrite(&offset, sizeof(int), 1, archivo_escritura);
+                else if (mod == 0x40) fputc(0x00, archivo_escritura);
+                continue;
+            }
+        }
+    }
+}
+else if(strcmp(token, "vmax_vector") == 0) {
+    int id_destino = obtener_id_registro_vectorial(token_registros);
+    if (id_destino != -1) {
+        int id_origen = obtener_id_registro_vectorial(token_numero);
+        if (id_origen != -1) {
+            fputc(0xC4, archivo_escritura);
+            int byte2 = 0xE1;
+            if (id_destino >= 8) byte2 &= ~0x80;
+            if (id_origen >= 8) byte2 &= ~0x20;
+            fputc(byte2, archivo_escritura);
+            int vvvv = (~id_destino) & 0xF;
+            int byte3 = (0x7C & 0x87) | (vvvv << 3);
+            fputc(byte3, archivo_escritura);
+            fputc(0x5F, archivo_escritura); // Opcode VMAXPS
+            int modrm = 0xC0 | ((id_destino & 7) << 3) | (id_origen & 7);
+            fputc(modrm, archivo_escritura);
+            continue;
+        }
+        // Soporte para operando de memoria
+        char nombre_memoria[50];
+        strcpy(nombre_memoria, token_numero);
+        int es_indirecto = 0;
+        if (nombre_memoria[0] == '[') {
+            memmove(nombre_memoria, nombre_memoria + 1, strlen(nombre_memoria));
+            nombre_memoria[strlen(nombre_memoria) - 1] = '\0';
+            es_indirecto = 1;
+        } else if (strncmp(nombre_memoria, "r_", 2) == 0) {
+            es_indirecto = 1;
+        }
+        if (es_indirecto) {
+            char base_reg[50] = "";
+            long offset = 0;
+            char *mas = strchr(nombre_memoria, '+');
+            char *menos = strchr(nombre_memoria, '-');
+            if (mas != NULL) { *mas = '\0'; strcpy(base_reg, nombre_memoria); offset = atoi(mas + 1); }
+            else if (menos != NULL) { *menos = '\0'; strcpy(base_reg, nombre_memoria); offset = -atoi(menos + 1); }
+            else { strcpy(base_reg, nombre_memoria); }
+            int id_base = obtener_id_registro(base_reg);
+            if (id_base != -1) {
+                fputc(0xC4, archivo_escritura);
+                int byte2 = 0xE1;
+                if (id_destino >= 8) byte2 &= ~0x80;
+                if (id_base >= 8) byte2 &= ~0x20;
+                fputc(byte2, archivo_escritura);
+                int vvvv = (~id_destino) & 0xF;
+                int byte3 = (0x7C & 0x87) | (vvvv << 3);
+                fputc(byte3, archivo_escritura);
+                fputc(0x5F, archivo_escritura); // Opcode VMAXPS
+                int mod = 0;
+                if (offset != 0) mod = 0x80;
+                else if ((id_base & 7) == 5) mod = 0x40;
+                int rm = id_base & 7;
+                int reg = id_destino & 7;
+                if (rm == 4) {
+                    fputc(mod | (reg << 3) | 4, archivo_escritura);
+                    fputc(0x24, archivo_escritura);
+                } else {
+                    fputc(mod | (reg << 3) | rm, archivo_escritura);
+                }
+                if (mod == 0x80) fwrite(&offset, sizeof(int), 1, archivo_escritura);
+                else if (mod == 0x40) fputc(0x00, archivo_escritura);
+                continue;
+            }
+        }
+    }
+}
 else if (strcmp(token, "vmultiplicar_vector") == 0) {
     int id_origen = obtener_id_registro_vectorial(token_numero);
     int id_destino = obtener_id_registro_vectorial(token_registros);
@@ -4625,11 +4915,11 @@ else if (strcmp(token, "vmultiplicar_vector") == 0) {
         fputc(0xC4, archivo_escritura);
         int byte2 = 0xE1;
         if (id_destino >= 8) byte2 &= ~0x80; // ~R
-        if (id_origen >= 8) byte2 &= ~0x20;  // ✅ CORREGIDO: ~0x20 es el bit ~B (r/m). ~0x40 era ~X (SIB)
+        if (id_origen >= 8) byte2 &= ~0x20;  
         fputc(byte2, archivo_escritura);
         
         int vvvv = (~id_destino) & 0xF;
-        int byte3 = (0x7C & 0x87) | (vvvv << 3); // 0x7D = pp=01 (66h), L=1 (256 bits)
+        int byte3 = (0x7C & 0x87) | (vvvv << 3); 
         fputc(byte3, archivo_escritura);
         
         fputc(0x59, archivo_escritura); // Opcode VMULPS
@@ -4649,7 +4939,7 @@ else if (strcmp(token, "vdividir_vector") == 0) {
         fputc(byte2, archivo_escritura);
         
         int vvvv = (~id_destino) & 0xF;
-        int byte3 = (0x7C & 0x87) | (vvvv << 3); // 0x7D = pp=01 (66h), L=1 (256 bits)
+        int byte3 = (0x7C & 0x87) | (vvvv << 3); 
         fputc(byte3, archivo_escritura);
         
         fputc(0x5E, archivo_escritura); // Opcode VDIVPS

@@ -1645,3 +1645,91 @@ Resultado: $ymm0 = (ymm1 \times ymm2) + ymm0$. Si $ymm1=[2.0]$, $ymm2=[3.0]$, $y
 **[Uso en IA]:** Es la instrucción más importante para Inteligencia Artificial. Es el núcleo de las multiplicaciones de matrices (matmul), capas densas (fully connected), convoluciones (CNN) y productos punto. Un CPU moderno puede ejecutar 2 FMA por ciclo por núcleo, duplicando el rendimiento teórico de IA.
 
 ---
+
+### 62. vsqrt_vector (VSQRTPS)
+
+**Operando:** `vsqrt_vector <origen_ymm>, <destino_ymm>`
+
+**Descripción:** Calcula la raíz cuadrada elemento a elemento de 8 floats de precisión simple (32 bits) contenidos en un registro YMM de 256 bits. El resultado se almacena en el registro destino. Es la operación fundamental para normalización de vectores, cálculo de distancias euclídeas y funciones de activación en redes neuronales.
+
+**Opcode base:** `C4 E1 7C 51 /r` (VEX.256.NP VSQRTPS)
+
+**Ejemplo:** `vsqrt_vector ymm0_256, ymm1_256` -> `C4 E1 7C 51 C1`
+
+Resultado: si $ymm0 = [4.0, 9.0, 16.0, 25.0, 36.0, 49.0, 64.0, 81.0]$, tras ejecutar $ymm1 = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00 (sin prefijo 66h), L=1 (256 bits).
+- vvvv = ~origen (fuente), reg = destino (segundo operando).
+- VSQRTPS es una instrucción unaria: solo tiene una fuente (el origen) y un destino.
+
+**[Uso en IA]:** Normalización L2 de vectores de embeddings, cálculo de distancias euclídeas en k-NN, funciones de activación como GELU, y operaciones de física en simulaciones.
+
+---
+
+### 63. vmin_vector (VMINPS)
+
+**Operando:** `vmin_vector <origen_ymm>, <destino_ymm>`
+
+**Descripción:** Calcula el mínimo elemento a elemento entre 8 floats de precisión simple contenidos en dos registros YMM de 256 bits. El resultado se almacena en el registro destino (segundo operando).
+
+**Opcode base:** `C4 E1 7C 5D /r` (VEX.256.NP VMINPS)
+
+**Ejemplo:** `vmin_vector ymm0_256, ymm1_256` -> `C4 E1 7C 5D C1`
+
+Resultado: si $ymm0 = [5.0, -2.0, 3.0, 8.0, 1.0, 4.0, 7.0, 0.0]$ y $ymm1 = [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]$, tras ejecutar $ymm1 = [2.0, -2.0, 2.0, 2.0, 1.0, 2.0, 2.0, 0.0]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00, L=1.
+- vvvv = ~destino (que también es fuente1), reg = destino.
+- ⚠️ **Convención:** El resultado se almacena en el SEGUNDO operando (destino).
+
+**[Uso en IA]:** Clamping inferior de activaciones, implementación de funciones como LeakyReLU recortadas, y operaciones de reducción para encontrar mínimos en tensores.
+
+---
+
+### 64. vmax_vector (VMAXPS)
+
+**Operando:** `vmax_vector <origen_ymm>, <destino_ymm>`
+
+**Descripción:** Calcula el máximo elemento a elemento entre 8 floats de precisión simple contenidos en dos registros YMM de 256 bits. El resultado se almacena en el registro destino (segundo operando). Es la instrucción clave para implementar ReLU vectorizado en una sola operación.
+
+**Opcode base:** `C4 E1 7C 5F /r` (VEX.256.NP VMAXPS)
+
+**Ejemplo:** `vmax_vector ymm0_256, ymm1_256` -> `C4 E1 7C 5F C1`
+
+Resultado: si $ymm0 = [-3.0, 2.0, -1.0, 5.0, -0.5, 4.0, -8.0, 1.0]$ y $ymm1 = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]$, tras ejecutar $ymm1 = [0.0, 2.0, 0.0, 5.0, 0.0, 4.0, 0.0, 1.0]$ (ReLU).
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- Byte 3 = 0x7C -> pp=00, L=1.
+- vvvv = ~destino (que también es fuente1), reg = destino.
+- ⚠️ **Convención:** El resultado se almacena en el SEGUNDO operando (destino). Para ReLU: `vmax_vector activaciones, ceros` guarda el resultado en `ceros`.
+
+**[Uso en IA]:** Implementación de ReLU (Rectified Linear Unit), la función de activación más usada en redes neuronales profundas. También para clamping superior y operaciones de saturación.
+
+---
+
+### 65. convert_flotent (CVTTPS2DQ)
+
+**Operando:** `convert_flotent <origen_ymm>, <destino_ymm>`
+
+**Descripción:** Convierte 8 floats de precisión simple (32 bits) a 8 enteros con signo de 32 bits, truncando hacia cero (descartando la parte fraccionaria). El resultado se almacena en el registro destino (segundo operando). Es el puente obligatorio entre el mundo float y el mundo int.
+
+**Opcode base:** `C4 E1 7E 5B /r` (VEX.256.F3 CVTTPS2DQ)
+
+**Ejemplo:** `convert_flotent ymm0_256, ymm1_256` -> `C4 E1 7E 5B C1`
+
+Resultado: si $ymm0 = [3.7, -2.9, 0.0, 5.1, -1.5, 8.0, 2.3, -0.7]$, tras ejecutar $ymm1 = [3, -2, 0, 5, -1, 8, 2, 0]$.
+
+**[Nota Técnica sobre el prefijo VEX]:**
+- ⚠️ **CRÍTICO:** Byte 3 = **0x7E** -> pp=10 (prefijo F3h), L=1.
+- ⚠️ **Trampa de precisión #2:** Las conversiones float->int se diferencian por prefijo, no por opcode (ambas usan opcode 5B):
+  - **F3h (pp=10, byte 0x7E)** -> `CVTTPS2DQ` (truncamiento hacia cero) ✓
+  - **66h (pp=01, byte 0x7D)** -> `CVTPS2DQ` (redondeo al más cercano) ✗
+- Usar 0x7D en lugar de 0x7E genera redondeo en vez de truncamiento, produciendo resultados matemáticamente incorrectos.
+- vvvv = ~origen (fuente), reg = destino.
+
+**[Uso en IA]:** Cuantización de modelos (float32 -> int8/int32), indexado de arrays con resultados de cálculos float, hashing de valores float, y conversión de salidas de redes neuronales a índices discretos.
+
+---
+
